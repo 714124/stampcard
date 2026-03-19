@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>がんばりスタンプカード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: #fffdf0;
+            background-image: radial-gradient(#ffe4e6 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow-x: hidden;
+        }
+
+        /* スタンプ台紙の枠 */
+        .stamp-slot {
+            aspect-ratio: 1 / 1.5;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 4px;
+            position: relative;
+            background-color: #ffffff;
+            border-radius: 1.5rem;
+            border: 3px solid #ffedd5;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        .stamp-slot.empty {
+            background-color: #f8fafc;
+            border: 3px dashed #e2e8f0;
+        }
+
+        .stamp-slot.active:hover {
+            transform: scale(1.08);
+            border-color: #fb7185;
+            background-color: #fff1f2;
+        }
+
+        /* 取り消しボタン（ロック解除時のみ表示） */
+        .remove-btn {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 24px;
+            height: 24px;
+            background: #94a3b8;
+            color: white;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 20;
+            border: 2px solid white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .unlocked-border .remove-btn {
+            display: flex;
+        }
+
+        .stamp-slot.empty .remove-btn {
+            display: none !important;
+        }
+
+        /* CSSで作る「はなまる（二重丸）」 */
+        .hanamaru-circle {
+            width: 70px;
+            height: 70px;
+            border: 5px solid #ff4d6d;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            animation: stamp-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .hanamaru-circle::after {
+            content: "";
+            position: absolute;
+            width: 42px;
+            height: 42px;
+            border: 2px solid #ff4d6d;
+            border-radius: 50%;
+        }
+
+        @keyframes stamp-in {
+            0% { transform: scale(2.5) rotate(-20deg); opacity: 0; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+
+        .stamp-label {
+            font-size: 0.7rem;
+            font-weight: 900;
+            color: #ff4d6d;
+            border: 2px solid #ffcbd1;
+            background: white;
+            padding: 2px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+            margin-bottom: 2px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .stamp-date {
+            font-size: 0.8rem;
+            font-weight: 900;
+            color: #ffffff;
+            background: #ff758f;
+            padding: 2px 14px;
+            border-radius: 999px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 4px rgba(255,117,143,0.3);
+        }
+
+        .locked-border { border: 6px solid #e2e8f0; }
+        .unlocked-border { 
+            border: 6px solid #fb7185; 
+            box-shadow: 0 0 30px rgba(251, 113, 133, 0.3); 
+        }
+
+        .slot-icon {
+            font-size: 1.2rem;
+            margin-bottom: 4px;
+            opacity: 0.4;
+        }
+
+        #celebration-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .rainbow-text {
+            background: linear-gradient(to right, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8f00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex flex-col items-center">
+
+    <!-- Header -->
+    <div class="w-full max-w-2xl flex justify-between items-end mb-8">
+        <div class="flex flex-col">
+            <div class="flex items-center gap-2">
+                <span class="text-3xl">✨</span>
+                <h1 class="text-4xl font-black text-orange-500 tracking-tight" style="text-shadow: 2px 2px 0px #fff;">がんばりシート</h1>
+                <span class="text-3xl">🌈</span>
+            </div>
+            <p class="text-base text-orange-400 font-bold mt-1 ml-1">きょうも たのしく チャレンジしよう！</p>
+        </div>
+        <button id="lock-btn" class="p-4 rounded-2xl bg-white hover:bg-rose-50 transition-all shadow-md border-b-4 border-slate-200 active:border-b-0 active:translate-y-1">
+            <svg id="lock-icon" class="text-slate-400" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+        </button>
+    </div>
+
+    <!-- Stamp Card -->
+    <div id="card-container" class="w-full max-w-2xl bg-white rounded-[3rem] p-8 shadow-2xl locked-border transition-all duration-500 relative overflow-hidden">
+        <div class="absolute -top-4 -right-4 text-6xl opacity-10 pointer-events-none">⭐</div>
+        <div class="absolute -bottom-4 -left-4 text-6xl opacity-10 pointer-events-none">🍀</div>
+
+        <div class="grid grid-cols-5 gap-3 md:gap-5 mb-8">
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐼"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐰"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐱"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐶"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🦁"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐥"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🦊"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐸"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐧"></div>
+            <div class="stamp-slot empty cursor-not-allowed" data-icon="🐻"></div>
+        </div>
+        
+        <div class="text-center py-2">
+            <div id="status-container" class="inline-flex items-center gap-2 bg-slate-100 px-6 py-3 rounded-full">
+                <span id="status-icon" class="text-xl">🔒</span>
+                <p id="status-text" class="text-slate-500 font-black text-lg">スタンプを おしてもらおう！</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Modal -->
+    <div id="password-modal" class="fixed inset-0 bg-rose-500/20 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-10 rounded-[3rem] shadow-2xl w-full max-w-xs text-center border-t-8 border-rose-400">
+            <h2 class="text-2xl font-black mb-6 text-slate-700">パスワード（3けた）</h2>
+            <input type="password" id="pw-input" class="w-full border-b-4 border-slate-100 focus:border-rose-400 outline-none p-2 mb-10 text-center text-4xl tracking-[1.5rem]" placeholder="000" maxlength="3">
+            <div class="flex gap-4">
+                <button id="pw-cancel" class="flex-1 bg-slate-100 py-4 rounded-2xl font-black text-slate-400 hover:bg-slate-200 transition-colors">やめる</button>
+                <button id="pw-confirm" class="flex-1 bg-rose-500 text-white py-4 rounded-2xl font-black hover:bg-rose-600 shadow-lg shadow-rose-200 transition-colors">ひらく</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Celebration Screen -->
+    <div id="celebration-overlay">
+        <div id="big-celebration-icon" class="text-[120px] mb-4 animate-bounce">👑</div>
+        <h2 class="text-5xl md:text-7xl font-black mb-6 tracking-tighter rainbow-text">たいへん よくできました！</h2>
+        <p class="text-2xl text-orange-500 font-bold mb-16">ぜんぶ たまったよ！キミは さいきょうだ！ 🏆</p>
+        <button id="reset-btn" class="bg-gradient-to-r from-orange-400 to-rose-400 text-white px-16 py-8 rounded-[2rem] text-3xl font-black shadow-2xl hover:scale-105 active:scale-95 transition-all">
+            もういちど チャレンジ！
+        </button>
+    </div>
+
+    <script>
+        const MASTER_PASSWORD = "123";
+        let isUnlocked = false;
+        let stampsCount = 0;
+        const totalStamps = 10;
+
+        // AudioContext
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        // 豪華なスタンプ音（キラキラとした和音）
+        function playStampSound() {
+            const freqs = [523.25, 659.25, 783.99, 1046.50]; // Cメジャー和音
+            freqs.forEach((f, i) => {
+                const osc = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f, audioCtx.currentTime + (i * 0.02));
+                
+                g.gain.setValueAtTime(0.2, audioCtx.currentTime + (i * 0.02));
+                g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+                
+                osc.connect(g);
+                g.connect(audioCtx.destination);
+                
+                osc.start(audioCtx.currentTime + (i * 0.02));
+                osc.stop(audioCtx.currentTime + 0.3);
+            });
+        }
+
+        // 鳴り響くファンファーレ音
+        function playFanfareSound() {
+            const sequence = [
+                { f: 523.25, d: 0.1, t: 0.0 }, // C5
+                { f: 523.25, d: 0.1, t: 0.15 }, // C5
+                { f: 523.25, d: 0.1, t: 0.3 },  // C5
+                { f: 659.25, d: 0.2, t: 0.45 }, // E5
+                { f: 783.99, d: 0.2, t: 0.65 }, // G5
+                { f: 1046.50, d: 0.8, t: 0.85 } // C6 (long)
+            ];
+
+            sequence.forEach(note => {
+                const startTime = audioCtx.currentTime + note.t;
+                // メインの音
+                const osc = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                
+                osc.type = 'square'; // 少しトランペット風の硬い音
+                osc.frequency.setValueAtTime(note.f, startTime);
+                
+                // ビブラート（最後の音だけ）
+                if (note.d > 0.5) {
+                    const lfo = audioCtx.createOscillator();
+                    const lfoGain = audioCtx.createGain();
+                    lfo.frequency.value = 6; // 6Hz
+                    lfoGain.gain.value = 10; // 幅
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(osc.frequency);
+                    lfo.start(startTime);
+                    lfo.stop(startTime + note.d);
+                }
+
+                g.gain.setValueAtTime(0.1, startTime);
+                g.gain.exponentialRampToValueAtTime(0.001, startTime + note.d);
+
+                osc.connect(g);
+                g.connect(audioCtx.destination);
+                
+                osc.start(startTime);
+                osc.stop(startTime + note.d);
+            });
+        }
+
+        const lockBtn = document.getElementById('lock-btn');
+        const lockIcon = document.getElementById('lock-icon');
+        const cardContainer = document.getElementById('card-container');
+        const statusText = document.getElementById('status-text');
+        const statusIcon = document.getElementById('status-icon');
+        const statusContainer = document.getElementById('status-container');
+        const slots = document.querySelectorAll('.stamp-slot');
+        const pwModal = document.getElementById('password-modal');
+        const pwInput = document.getElementById('pw-input');
+        const celebrationOverlay = document.getElementById('celebration-overlay');
+
+        // Initialize slots
+        slots.forEach(slot => {
+            const icon = slot.dataset.icon;
+            resetSlotToEmpty(slot, icon);
+        });
+
+        function resetSlotToEmpty(slot, icon) {
+            slot.innerHTML = `
+                <div class="remove-btn" title="とりけす">×</div>
+                <span class="slot-icon">${icon}</span>
+            `;
+            slot.className = 'stamp-slot empty cursor-not-allowed';
+            
+            const removeBtn = slot.querySelector('.remove-btn');
+            removeBtn.addEventListener('click', (e) => {
+                e.stopPropagation(); 
+                if (!isUnlocked) return;
+                resetSlotToEmpty(slot, slot.dataset.icon);
+                stampsCount--;
+                if (isUnlocked) {
+                    slot.classList.replace('cursor-not-allowed', 'cursor-pointer');
+                    slot.classList.add('active');
+                }
+            });
+        }
+
+        lockBtn.addEventListener('click', () => {
+            if (isUnlocked) lock();
+            else {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                pwModal.classList.remove('hidden');
+                pwInput.focus();
+            }
+        });
+
+        document.getElementById('pw-cancel').addEventListener('click', () => {
+            pwModal.classList.add('hidden');
+            pwInput.value = '';
+        });
+
+        document.getElementById('pw-confirm').addEventListener('click', checkPassword);
+        pwInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') checkPassword(); });
+
+        function checkPassword() {
+            if (pwInput.value === MASTER_PASSWORD) {
+                unlock();
+                pwModal.classList.add('hidden');
+                pwInput.value = '';
+            } else {
+                pwInput.classList.add('border-red-500');
+                setTimeout(() => pwInput.classList.remove('border-red-500'), 500);
+            }
+        }
+
+        function unlock() {
+            isUnlocked = true;
+            lockIcon.innerHTML = '<path d="M7 11V7a5 5 0 0 1 9.9-1"></path><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>';
+            lockIcon.classList.replace('text-slate-400', 'text-rose-500');
+            cardContainer.classList.replace('locked-border', 'unlocked-border');
+            statusText.innerText = "スタンプを おしたい ばしょを えらんでね！";
+            statusIcon.innerText = "⭐";
+            statusContainer.classList.replace('bg-slate-100', 'bg-rose-50');
+            statusText.classList.replace('text-slate-500', 'text-rose-500');
+            
+            slots.forEach(slot => {
+                if (slot.classList.contains('empty')) {
+                    slot.classList.replace('cursor-not-allowed', 'cursor-pointer');
+                    slot.classList.add('active');
+                }
+            });
+        }
+
+        function lock() {
+            isUnlocked = false;
+            lockIcon.innerHTML = '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>';
+            lockIcon.classList.replace('text-rose-500', 'text-slate-400');
+            cardContainer.classList.replace('unlocked-border', 'locked-border');
+            statusText.innerText = "スタンプを おしてもらおう！";
+            statusIcon.innerText = "🔒";
+            statusContainer.classList.replace('bg-rose-50', 'bg-slate-100');
+            statusText.classList.replace('text-rose-500', 'text-slate-500');
+
+            slots.forEach(slot => {
+                slot.classList.remove('active');
+                if (slot.classList.contains('empty')) {
+                    slot.classList.replace('cursor-pointer', 'cursor-not-allowed');
+                }
+            });
+        }
+
+        slots.forEach(slot => {
+            slot.addEventListener('click', () => {
+                if (!isUnlocked || !slot.classList.contains('empty')) return;
+
+                const icon = slot.dataset.icon;
+                slot.innerHTML = '<div class="remove-btn" title="とりけす">×</div>';
+                slot.classList.remove('empty', 'cursor-pointer', 'active');
+                slot.classList.add('cursor-default');
+
+                playStampSound();
+
+                slot.querySelector('.remove-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!isUnlocked) return;
+                    resetSlotToEmpty(slot, icon);
+                    stampsCount--;
+                    if (isUnlocked) {
+                        slot.classList.replace('cursor-not-allowed', 'cursor-pointer');
+                        slot.classList.add('active');
+                    }
+                });
+
+                const label = document.createElement('div');
+                label.className = 'stamp-label';
+                label.innerText = 'よくできました！';
+                slot.appendChild(label);
+
+                const circle = document.createElement('div');
+                circle.className = 'hanamaru-circle';
+                slot.appendChild(circle);
+
+                const now = new Date();
+                const dateStr = `${now.getMonth() + 1}/${now.getDate()}`;
+                const dateEl = document.createElement('div');
+                dateEl.className = 'stamp-date';
+                dateEl.innerText = dateStr;
+                slot.appendChild(dateEl);
+
+                stampsCount++;
+                checkCompletion();
+            });
+        });
+
+        function checkCompletion() {
+            if (stampsCount === totalStamps) {
+                playFanfareSound();
+                setTimeout(showCelebration, 1200); // 音が少し長いのでディレイを調整
+            }
+        }
+
+        function showCelebration() {
+            celebrationOverlay.style.display = 'flex';
+            const duration = 15 * 1000;
+            const animationEnd = Date.now() + duration;
+            const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 110 };
+
+            function randomInRange(min, max) { return Math.random() * (max - min) + min; }
+
+            const interval = setInterval(function() {
+                const timeLeft = animationEnd - Date.now();
+                if (timeLeft <= 0) return clearInterval(interval);
+                const particleCount = 150 * (timeLeft / duration);
+                
+                confetti(Object.assign({}, defaults, { 
+                    particleCount, 
+                    origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 },
+                    colors: ['#ff758f', '#ffb3c1', '#74c69d', '#4cc9f0', '#f9c74f']
+                }));
+                confetti(Object.assign({}, defaults, { 
+                    particleCount, 
+                    origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 },
+                    colors: ['#ff758f', '#ffb3c1', '#74c69d', '#4cc9f0', '#f9c74f']
+                }));
+            }, 400);
+        }
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            stampsCount = 0;
+            slots.forEach(slot => {
+                const icon = slot.dataset.icon;
+                resetSlotToEmpty(slot, icon);
+            });
+            celebrationOverlay.style.display = 'none';
+            lock();
+        });
+    </script>
+</body>
+</html>
